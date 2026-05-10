@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      PYTHONUNBUFFERED: yes
+      TOXENV: ${{ matrix.TOXENV }}
+      IDENT: ${{ matrix.IDENT }}
+      RUN_SUITE: ${{ matrix.RUN_SUITE }}
+      USE_PYENV: ${{ matrix.USE_PYENV }}
+    strategy:
+      matrix:
+        include:
+          - python-version: 3.7.0
+            TOXENV: flake8
+          - python-version: 3.7.0
+            TOXENV: typecheck
+          - python-version: 3.7.0
+            TOXENV: py37
+            IDENT: 3.7.0
+            RUN_SUITE: y
+            USE_PYENV: n
+          - python-version: 3.7.1
+            TOXENV: py37
+            IDENT: 3.7.1
+            RUN_SUITE: y
+            USE_PYENV: n
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip
+      - run: |
+          if [[ $USE_PYENV ]]; then
+              git clone https://github.com/yyuu/pyenv.git ~/.pyenv
+              PYENV_ROOT="$HOME/.pyenv"
+              PATH="$PYENV_ROOT/bin:$PATH"
+              eval "$(pyenv init -)"
+              pyenv install "${IDENT}"
+              pyenv global "${IDENT}"
+          fi
+      - run: sudo rm -f /etc/boto.cfg
+      - run: pip list
+      - run: travis_retry pip install -U tox
+      - run: tox -v -- -v
+      - run: |
+          if [[ ! -z "$IDENT" ]]; then
+              .tox/$TOXENV/bin/coverage xml
+              .tox/$TOXENV/bin/codecov -e IDENT
+          fi;
